@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Checkout - KhmerShop</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="site-header"></div>
+
+  <main class="section">
+    <div class="container">
+      <div class="page-head">
+        <div>
+          <h1 class="page-title">Checkout</h1>
+          <p class="page-sub">បញ្ជាទិញ - Confirm your details and place your order</p>
+        </div>
+        <a class="btn btn-outline" href="cart.html">Back to Cart</a>
+      </div>
+
+      <div id="checkoutWrap"></div>
+    </div>
+  </main>
+
+  <div id="site-footer"></div>
+
+  <script src="js/data.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    App.init();
+    const user = App.requireLogin('checkout.html');
+    if (!user) throw new Error('login required');
+
+    const summary = App.cartSummary();
+    const wrap = document.getElementById('checkoutWrap');
+
+    if (summary.items.length === 0) {
+      wrap.innerHTML = `<div class="card"><div class="empty-state"><div class="empty-icon">🛒</div><h4>Your cart is empty</h4><p>Add some products before checking out.</p><div style="margin-top:16px;"><a class="btn btn-primary" href="shop.html">Go to Shop</a></div></div></div>`;
+    } else {
+      const customer = DB.getCustomer(user.id) || user;
+      const addresses = (customer.addresses && customer.addresses.length) ? customer.addresses : (customer.address ? [{id:1,label:'Default',line:customer.address,phone:customer.phone,isDefault:true}] : []);
+      const defaultAddr = addresses.find(a=>a.isDefault) || addresses[0];
+      const settings = DB.settings();
+
+      wrap.innerHTML = `
+        <div class="checkout-layout">
+          <div>
+            <div class="card mb-16">
+              <div class="card-head"><h3>Customer Information / ព័ត៌មានអតិថិជន</h3></div>
+              <div class="card-body">
+                <div class="form-grid">
+                  <div class="form-group">
+                    <label for="custName">Full Name <span class="req">*</span></label>
+                    <input class="input" id="custName" value="${App.escape(customer.name || '')}" required>
+                  </div>
+                  <div class="form-group">
+                    <label for="custPhone">Phone <span class="req">*</span></label>
+                    <input class="input" id="custPhone" value="${App.escape(customer.phone || '')}" required>
+                  </div>
+                  <div class="form-group full">
+                    <label for="custEmail">Email</label>
+                    <input class="input" id="custEmail" type="email" value="${App.escape(customer.email || '')}">
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card mb-16">
+              <div class="card-head">
+                <h3>Shipping Address / អាសយដ្ឋានដឹកជញ្ជូន</h3>
+                ${addresses.length > 1 ? `<select class="input input-sm" id="addressSelect" style="width:auto; min-width:180px;"><option value="">-- Select saved address --</option>${addresses.map(a=>`<option value="${a.id}" ${defaultAddr && a.id==defaultAddr.id?'selected':''}>${App.escape(a.label||'Address')}: ${App.escape((a.line||'').slice(0,30))}</option>`).join('')}</select>` : ''}
+              </div>
+              <div class="card-body">
+                <div class="form-grid">
+                  <div class="form-group full">
+                    <label for="shipAddress">Address <span class="req">*</span></label>
+                    <textarea class="input" id="shipAddress" placeholder="Street, district, city/province" required>${App.escape((defaultAddr && defaultAddr.line) || customer.address || '')}</textarea>
+                  </div>
+                  <div class="form-group">
+                    <label for="shipCity">City/Province</label>
+                    <input class="input" id="shipCity" placeholder="e.g. Phnom Penh">
+                  </div>
+                  <div class="form-group">
+                    <label for="shipNote">Delivery Note (optional)</label>
+                    <input class="input" id="shipNote" placeholder="Note for delivery">
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head"><h3>Payment Method / វិធីទូទាត់ប្រាក់</h3></div>
+              <div class="card-body">
+                <label class="pay-option selected">
+                  <input type="radio" name="paymentMethod" value="cod" checked>
+                  <div>
+                    <span class="pay-name">Cash on Delivery (COD)</span>
+                    <span class="pay-desc">បង់ប្រាក់ពេលទទួលទំនិញ - Pay when you receive the order.</span>
+                  </div>
+                </label>
+                <label class="pay-option">
+                  <input type="radio" name="paymentMethod" value="bank">
+                  <div>
+                    <span class="pay-name">Bank Transfer</span>
+                    <span class="pay-desc">ទូទាត់តាមធនាគារ - Transfer to our bank account and upload receipt.</span>
+                  </div>
+                </label>
+                <label class="pay-option">
+                  <input type="radio" name="paymentMethod" value="qr">
+                  <div>
+                    <span class="pay-name">QR Payment</span>
+                    <span class="pay-desc">ស្កេន QR របស់ហាង - Scan shop QR and upload receipt.</span>
+                  </div>
+                </label>
+
+                <div id="paymentExtra" class="hidden" style="margin-top:14px;">
+                  <div id="qrBox" class="qr-box hidden">
+                    <div style="font-weight:700; margin-bottom:6px;">Scan to Pay (KHQR)</div>
+                    <img id="qrImage" src="${App.escape(settings.qrImage || 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=KhmerShop-Payment')}" alt="QR Payment">
+                    <div class="small muted">Scan this QR with your banking app, then upload the receipt below.</div>
+                  </div>
+                  <div id="bankBox" class="note hidden" style="margin-bottom:12px;">
+                    <strong>Bank Transfer Info</strong><br>
+                    Bank: ABA / ACLEDA (demo)<br>
+                    Account Name: KhmerShop<br>
+                    Account No: 000 123 456<br>
+                    <span class="muted">Please upload your payment receipt after transfer.</span>
+                  </div>
+                  <div class="form-group" style="margin-top:12px;">
+                    <label for="receipt">Upload Payment Receipt (optional now, can be paid later)</label>
+                    <input class="input" type="file" id="receipt" accept="image/*">
+                    <div class="form-hint">Upload a screenshot/photo of your transfer receipt.</div>
+                  </div>
+                  <div class="form-group mt-16">
+                    <label for="amountPaid">Amount Paid Now ($)</label>
+                    <input class="input" id="amountPaid" type="number" min="0" step="0.01" value="0" placeholder="0.00">
+                    <div class="form-hint">Leave 0 if you will pay later (unpaid). You may also pay partially.</div>
+                  </div>
+                </div>
+
+                <div id="checkoutError" class="alert danger hidden mt-16"></div>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div class="summary-card">
+              <h3>Order Summary / សង្ខេបការបញ្ជាទិញ</h3>
+              <div class="order-summary-items">
+                ${summary.items.map(it => `
+                  <div class="mini-item">
+                    <img src="${App.escape(it.product.image||'')}" alt="${App.escape(it.product.name)}" onerror="this.src='https://placehold.co/100x100/f3f4f6/9ca3af?text=No+Image'">
+                    <div style="min-width:0;">
+                      <p class="mi-name">${App.escape(it.product.name)}</p>
+                      <div class="mi-meta">${DB.money(it.unit)} × ${it.qty}</div>
+                    </div>
+                    <div class="mi-total">${DB.money(it.lineTotal)}</div>
+                  </div>`).join('')}
+              </div>
+              <div class="summary-row"><span>Subtotal</span><span>${DB.money(summary.subtotal)}</span></div>
+              <div class="summary-row"><span>Discount</span><span style="color:#16a34a;">-${DB.money(summary.discount)}</span></div>
+              <div class="summary-row"><span>Delivery Fee</span><span>${summary.deliveryFee === 0 ? '<span class="free">Free</span>' : DB.money(summary.deliveryFee)}</span></div>
+              <div class="summary-row total"><span>Grand Total</span><span id="grandTotalText">${DB.money(summary.grandTotal)}</span></div>
+              <button class="btn btn-primary btn-block mt-16" id="placeOrderBtn">Place Order / បញ្ជាទិញ</button>
+              <p class="small muted mt-8" style="text-align:center;">By placing the order, you agree to our demo store terms.</p>
+            </div>
+          </div>
+        </div>`;
+
+      // Address selector
+      const addrSelect = document.getElementById('addressSelect');
+      if (addrSelect) {
+        addrSelect.addEventListener('change', () => {
+          const a = addresses.find(x => String(x.id) === String(addrSelect.value));
+          if (a) { document.getElementById('shipAddress').value = a.line || ''; if (a.phone) document.getElementById('custPhone').value = a.phone; }
+        });
+      }
+
+      // Payment method toggle
+      const radios = document.querySelectorAll('input[name="paymentMethod"]');
+      const extra = document.getElementById('paymentExtra');
+      const qrBox = document.getElementById('qrBox');
+      const bankBox = document.getElementById('bankBox');
+      function syncPaymentUI() {
+        const val = document.querySelector('input[name="paymentMethod"]:checked').value;
+        document.querySelectorAll('.pay-option').forEach(o => o.classList.toggle('selected', o.querySelector('input').checked));
+        const showExtra = val === 'bank' || val === 'qr';
+        extra.classList.toggle('hidden', !showExtra);
+        qrBox.classList.toggle('hidden', val !== 'qr');
+        bankBox.classList.toggle('hidden', val !== 'bank');
+      }
+      radios.forEach(r => r.addEventListener('change', syncPaymentUI));
+      syncPaymentUI();
+
+      document.getElementById('placeOrderBtn').addEventListener('click', placeOrder);
+    }
+
+    async function placeOrder() {
+      const err = document.getElementById('checkoutError');
+      err.classList.add('hidden');
+      const name = document.getElementById('custName').value.trim();
+      const phone = document.getElementById('custPhone').value.trim();
+      const email = document.getElementById('custEmail').value.trim();
+      const address = document.getElementById('shipAddress').value.trim();
+      const city = document.getElementById('shipCity').value.trim();
+      const note = document.getElementById('shipNote').value.trim();
+      const paymentMethod = document.querySelector('input[name="paymentMethod"]:checked').value;
+
+      if (!name || !phone || !address) {
+        err.textContent = 'Please fill in name, phone, and shipping address.';
+        err.classList.remove('hidden');
+        return;
+      }
+
+      // Re-validate stock
+      const summaryNow = App.cartSummary();
+      if (summaryNow.items.length === 0) { err.textContent = 'Your cart is empty.'; err.classList.remove('hidden'); return; }
+      const issues = [];
+      for (const it of summaryNow.items) {
+        const p = DB.getProduct(it.productId);
+        if (!p || p.status !== 'active') issues.push(`${it.product.name} is unavailable.`);
+        else if (Number(it.qty) > Number(p.stock)) issues.push(`${it.product.name} has only ${p.stock} in stock.`);
+      }
+      if (issues.length) { err.textContent = issues[0]; err.classList.remove('hidden'); return; }
+
+      let receiptData = '';
+      const receiptInput = document.getElementById('receipt');
+      if (receiptInput && receiptInput.files && receiptInput.files[0]) {
+        try { receiptData = await App.readFileAsDataURL(receiptInput.files[0]); } catch(e) { /* ignore */ }
+      }
+      let amountPaid = 0;
+      const amountPaidEl = document.getElementById('amountPaid');
+      if (amountPaidEl) amountPaid = Math.max(0, Number(amountPaidEl.value || 0));
+      if (amountPaid > summaryNow.grandTotal) amountPaid = summaryNow.grandTotal;
+
+      const paymentStatus = amountPaid <= 0 ? 'unpaid' : (amountPaid >= summaryNow.grandTotal ? 'paid' : 'partial');
+      const balanceDue = Math.max(0, summaryNow.grandTotal - amountPaid);
+
+      const order = {
+        id: DB.nextId('order'),
+        orderNo: DB.orderNo(),
+        invoiceNo: DB.invoiceNo(),
+        customerId: user.id,
+        customerName: name,
+        customerPhone: phone,
+        customerEmail: email,
+        shippingAddress: address,
+        shippingCity: city,
+        deliveryNote: note,
+        items: summaryNow.items.map(it => ({
+          productId: it.productId,
+          name: it.product.name,
+          sku: it.product.sku,
+          image: it.product.image,
+          qty: Number(it.qty),
+          unitPrice: it.unit,
+          unitOriginal: it.unitOriginal,
+          lineTotal: it.lineTotal
+        })),
+        subtotal: summaryNow.subtotal,
+        discount: summaryNow.discount,
+        deliveryFee: summaryNow.deliveryFee,
+        grandTotal: summaryNow.grandTotal,
+        amountPaid: amountPaid,
+        balanceDue: balanceDue,
+        paymentMethod: paymentMethod,
+        paymentStatus: paymentStatus, // unpaid | partial | paid
+        status: 'Pending',
+        receiptImage: receiptData,
+        createdAt: DB.now(),
+        updatedAt: DB.now(),
+        statusHistory: [{ status: 'Pending', note: 'Order placed', at: DB.now() }]
+      };
+
+      // Save order
+      const orders = DB.getAll('orders');
+      orders.push(order);
+      DB.saveAll('orders', orders);
+
+      // Stock deduction
+      const products = DB.getAll('products');
+      for (const it of order.items) {
+        const p = products.find(x => x.id == it.productId);
+        if (p) p.stock = Math.max(0, Number(p.stock) - Number(it.qty));
+      }
+      DB.saveAll('products', products);
+
+      // Payment record
+      if (amountPaid > 0) {
+        const payments = DB.getAll('payments');
+        payments.push({
+          id: DB.nextId('pay'),
+          orderId: order.id,
+          orderNo: order.orderNo,
+          customerId: user.id,
+          customerName: name,
+          method: paymentMethod,
+          amount: amountPaid,
+          receiptImage: receiptData,
+          status: 'pending_verification',
+          note: 'Payment submitted at checkout',
+          createdAt: DB.now()
+        });
+        DB.saveAll('payments', payments);
+      }
+
+      // Update customer default address if empty
+      const customers = DB.getAll('customers');
+      const cust = customers.find(c => c.id == user.id);
+      if (cust) {
+        cust.phone = phone || cust.phone;
+        cust.address = address || cust.address;
+        if (!cust.addresses) cust.addresses = [];
+        if (address && !cust.addresses.some(a => a.line === address)) {
+          cust.addresses.push({ id: Date.now(), label: 'Shipping', line: address + (city ? ', ' + city : ''), phone, isDefault: cust.addresses.length === 0 });
+        }
+        DB.saveAll('customers', customers);
+      }
+
+      DB.clearCart();
+      App.updateCartBadge();
+      location.href = 'order-success.html?order=' + encodeURIComponent(order.orderNo);
+    }
+  </script>
+</body>
+</html>

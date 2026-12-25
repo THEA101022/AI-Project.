@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Invoice - KhmerShop</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body style="background:#fff;">
+  <div class="invoice-wrap no-print" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; padding-top:10px;">
+    <div>
+      <a class="link-arrow" href="javascript:history.back()">← Back</a>
+      <span class="badge info" style="margin-left:10px;">Static demo invoice</span>
+    </div>
+    <div class="invoice-actions" style="margin:0;">
+      <button class="btn btn-primary btn-sm" onclick="window.print()">🖨️ Print Invoice / Save as PDF</button>
+      <a class="btn btn-outline btn-sm" id="backToOrders" href="account.html#orders">My Orders</a>
+    </div>
+  </div>
+
+  <div id="invoiceWrap"></div>
+
+  <script src="js/data.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    App.init();
+    const orderNo=App.getParam('order');
+    const o=DB.getAll('orders').find(x=>x.orderNo===orderNo);
+    const wrap=document.getElementById('invoiceWrap');
+
+    if(!o){
+      wrap.innerHTML='<div class="invoice-wrap"><div class="card"><div class="empty-state"><h4>Invoice not found</h4><p>No order matches this invoice number.</p></div></div></div>';
+    } else {
+      const s=DB.settings();
+      const statusClass=o.paymentStatus==='paid'?'paid':o.paymentStatus==='partial'?'partial':'unpaid';
+      const statusText=o.paymentStatus==='paid'?'PAID':o.paymentStatus==='partial'?'PARTIALLY PAID':'UNPAID';
+      const user=DB.currentUser();
+      if(user&&user.role==='admin') document.getElementById('backToOrders').href='admin/orders.html';
+
+      wrap.innerHTML=`
+        <div class="invoice-wrap">
+          <div class="invoice-paper">
+            <div class="invoice-top">
+              <div class="invoice-brand">
+                <h2>${App.escape(s.storeName||'KhmerShop')}</h2>
+                <div style="font-weight:600; color:#0f766e;">${App.escape(s.storeNameKh||'ខ្មែរហ្សប')}</div>
+                <p>${App.escape(s.companyAddress||'')}</p>
+                <p>📞 ${App.escape(s.companyPhone||'')} &nbsp; ✉ ${App.escape(s.companyEmail||'')}</p>
+              </div>
+              <div class="invoice-meta">
+                <h1>INVOICE</h1>
+                <p><strong>No:</strong> ${App.escape(o.invoiceNo||'-')}</p>
+                <p><strong>Order:</strong> ${App.escape(o.orderNo)}</p>
+                <p><strong>Date:</strong> ${DB.formatDateTime(o.createdAt)}</p>
+                <p><strong>Status:</strong> ${App.escape(o.status)}</p>
+                <span class="invoice-status ${statusClass}">${statusText}</span>
+              </div>
+            </div>
+
+            <div class="invoice-parties">
+              <div class="invoice-party">
+                <h4>Bill To / Customer Information</h4>
+                <p><strong>${App.escape(o.customerName||'-')}</strong></p>
+                <p>${App.escape(o.customerEmail||'')}</p>
+                <p>📞 ${App.escape(o.customerPhone||'')}</p>
+              </div>
+              <div class="invoice-party">
+                <h4>Ship To / Shipping Address</h4>
+                <p>${App.escape(o.shippingAddress||'-')}</p>
+                <p>${App.escape(o.shippingCity||'')}</p>
+                ${o.deliveryNote?`<p><em>Note: ${App.escape(o.deliveryNote)}</em></p>`:''}
+              </div>
+            </div>
+
+            <table class="invoice-table">
+              <thead>
+                <tr>
+                  <th>#</th><th>Product Information</th><th>SKU</th><th class="num">Unit Price</th><th class="num">Qty</th><th class="num">Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${o.items.map((it,i)=>`
+                  <tr>
+                    <td>${i+1}</td>
+                    <td><strong>${App.escape(it.name)}</strong>${Number(it.unitOriginal)>Number(it.unitPrice)?`<div class="small muted">Original: ${DB.money(it.unitOriginal)}</div>`:''}</td>
+                    <td class="small muted">${App.escape(it.sku||'-')}</td>
+                    <td class="num">${DB.money(it.unitPrice)}</td>
+                    <td class="num">${it.qty}</td>
+                    <td class="num"><strong>${DB.money(it.lineTotal)}</strong></td>
+                  </tr>`).join('')}
+              </tbody>
+            </table>
+
+            <div class="invoice-totals">
+              <div class="row"><span>Subtotal</span><span>${DB.money(o.subtotal)}</span></div>
+              <div class="row"><span>Discount</span><span style="color:#dc2626;">-${DB.money(o.discount)}</span></div>
+              <div class="row"><span>Delivery Fee</span><span>${DB.money(o.deliveryFee)}</span></div>
+              <div class="row grand"><span>Grand Total</span><span>${DB.money(o.grandTotal)}</span></div>
+              <div class="row"><span>Amount Paid</span><span style="color:#16a34a; font-weight:700;">${DB.money(o.amountPaid)}</span></div>
+              <div class="row balance"><span>Balance Due</span><span>${DB.money(o.balanceDue)}</span></div>
+            </div>
+
+            <div class="invoice-footer">
+              <div>
+                <div style="font-weight:600; color:#111827; margin-bottom:6px;">Payment Details</div>
+                <div>Method: ${App.escape(methodName(o.paymentMethod))}</div>
+                <div>Payment Status: ${statusText}</div>
+                ${o.paymentHistory&&o.paymentHistory.length?`<div class="small muted" style="margin-top:6px;">${o.paymentHistory.length} payment record(s)</div>`:''}
+              </div>
+              <div style="text-align:center;">
+                <div style="border-top:1px solid #9ca3af; width:180px; padding-top:8px; margin-bottom:6px;">Customer Signature</div>
+                <div style="border-top:1px solid #9ca3af; width:180px; padding-top:8px;">Authorized Signature</div>
+              </div>
+            </div>
+          </div>
+          <div class="invoice-footer no-print" style="text-align:center; justify-content:center; margin-top:16px;">
+            Thank you for shopping with ${App.escape(s.storeName||'KhmerShop')}!
+          </div>
+        </div>`;
+    }
+
+    function methodName(m){return m==='cod'?'Cash on Delivery (COD)':m==='bank'?'Bank Transfer':m==='qr'?'QR Payment':(m||'-');}
+  </script>
+</body>
+</html>

@@ -1,0 +1,115 @@
+?<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>KhmerShop - Home</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="site-header"></div>
+
+  <section class="hero">
+    <div class="container hero-inner">
+      <div>
+        <span class="hero-kicker">Welcome to KhmerShop</span>
+        <h1>Quality products for everyday life<span class="kh">ទំនិញគុណភាពសម្រាប់ជីវិតប្រចាំថ្ងៃ</span></h1>
+        <p>Discover electronics, fashion, home essentials and beauty products. Shop easily, pay your way, and get fast delivery across Cambodia.</p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="shop.html">Shop Now</a>
+          <a class="btn btn-outline" href="#categories">Browse Categories</a>
+        </div>
+        <div class="hero-stats">
+          <div class="hero-stat"><span class="num" id="statProducts">0</span><span class="lbl">Products</span></div>
+          <div class="hero-stat"><span class="num" id="statCategories">0</span><span class="lbl">Categories</span></div>
+          <div class="hero-stat"><span class="num">Fast</span><span class="lbl">Local Delivery</span></div>
+        </div>
+      </div>
+      <div class="hero-card">
+        <img src="https://images.unsplash.com/photo-1607082348824-0a96f2a4b9da?w=1000&q=80" alt="Shopping">
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="categories">
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <h2>Shop by Category</h2>
+          <p>ប្រភេទទំនិញ - Find what you need quickly</p>
+        </div>
+        <a class="link-arrow" href="shop.html">View all products →</a>
+      </div>
+      <div class="grid grid-4" id="categoryGrid"></div>
+    </div>
+  </section>
+
+  <section class="section" style="padding-top:0;">
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <h2>Featured Products</h2>
+          <p>ទំនិញពេញនិយម - Popular picks for you</p>
+        </div>
+        <a class="link-arrow" href="shop.html">Shop all →</a>
+      </div>
+      <div class="grid grid-4" id="featuredGrid"></div>
+    </div>
+  </section>
+
+  <section class="section" style="padding-top:0;">
+    <div class="container">
+      <div class="grid grid-3">
+        <div class="card"><div class="card-body" style="padding:24px;">
+          <div style="font-size:28px; margin-bottom:10px;">🚚</div>
+          <h3 style="margin:0 0 6px; font-size:17px;">Convenient Delivery</h3>
+          <p class="muted" style="margin:0; font-size:14px;">Delivery across Cambodia with clear delivery fees and order tracking.</p>
+        </div></div>
+        <div class="card"><div class="card-body" style="padding:24px;">
+          <div style="font-size:28px; margin-bottom:10px;">💳</div>
+          <h3 style="margin:0 0 6px; font-size:17px;">Flexible Payment</h3>
+          <p class="muted" style="margin:0; font-size:14px;">Cash on delivery, bank transfer, or QR payment with receipt upload.</p>
+        </div></div>
+        <div class="card"><div class="card-body" style="padding:24px;">
+          <div style="font-size:28px; margin-bottom:10px;">🧾</div>
+          <h3 style="margin:0 0 6px; font-size:17px;">Clear Invoices</h3>
+          <p class="muted" style="margin:0; font-size:14px;">Get a detailed invoice for every order with easy print and save as PDF.</p>
+        </div></div>
+      </div>
+    </div>
+  </section>
+
+  <div id="site-footer"></div>
+
+  <script src="js/data.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    App.init();
+
+    const categories = DB.getAll('categories').filter(c => c.status === 'active');
+    const products = DB.getAll('products').filter(p => p.status === 'active');
+    document.getElementById('statProducts').textContent = products.length;
+    document.getElementById('statCategories').textContent = categories.length;
+
+    const catGrid = document.getElementById('categoryGrid');
+    catGrid.innerHTML = categories.map(c => {
+      const count = products.filter(p => p.categoryId == c.id).length;
+      return `
+        <a class="card cat-card" href="shop.html?category=${c.id}">
+          <img class="cat-img" src="${App.escape(c.image || '')}" alt="${App.escape(c.name)}" onerror="this.src='https://placehold.co/600x400/f3f4f6/9ca3af?text=Category'">
+          <div class="cat-body">
+            <p class="cat-name">${App.escape(c.name)}</p>
+            <p class="cat-name-kh">${App.escape(c.nameKh || '')}</p>
+            <div class="cat-meta">${count} product${count !== 1 ? 's' : ''}</div>
+          </div>
+        </a>`;
+    }).join('') || '<div class="muted">No categories yet.</div>';
+
+    const featured = products.slice(0, 4);
+    const featuredGrid = document.getElementById('featuredGrid');
+    featuredGrid.innerHTML = featured.map(p => App.productCard(p)).join('') || '<div class="muted">No products yet.</div>';
+    App.bindProductCards(featuredGrid);
+  </script>
+</body>
+</html>
+

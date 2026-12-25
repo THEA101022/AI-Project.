@@ -1,0 +1,146 @@
+?<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Shop - KhmerShop</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="site-header"></div>
+
+  <main class="section">
+    <div class="container">
+      <div class="page-head">
+        <div>
+          <h1 class="page-title">Shop</h1>
+          <p class="page-sub">រកទំនិញដែលអ្នកចូលចិត្ត - Browse and filter products</p>
+        </div>
+        <div class="muted" id="resultCount"></div>
+      </div>
+
+      <div class="card" style="margin-bottom:20px;">
+        <div class="card-body">
+          <div class="filters" style="margin-bottom:0;">
+            <div class="filter-group" style="flex:2; min-width:220px;">
+              <label for="q">Search</label>
+              <input class="input" id="q" type="text" placeholder="Search by name or SKU...">
+            </div>
+            <div class="filter-group">
+              <label for="categoryFilter">Category</label>
+              <select class="input" id="categoryFilter">
+                <option value="">All Categories</option>
+              </select>
+            </div>
+            <div class="filter-group">
+              <label for="minPrice">Min Price ($)</label>
+              <input class="input" id="minPrice" type="number" min="0" step="0.01" placeholder="0">
+            </div>
+            <div class="filter-group">
+              <label for="maxPrice">Max Price ($)</label>
+              <input class="input" id="maxPrice" type="number" min="0" step="0.01" placeholder="Any">
+            </div>
+            <div class="filter-group">
+              <label for="sortBy">Sort by</label>
+              <select class="input" id="sortBy">
+                <option value="newest">Newest</option>
+                <option value="price_asc">Price: Low to High</option>
+                <option value="price_desc">Price: High to Low</option>
+                <option value="name">Name</option>
+              </select>
+            </div>
+            <div class="filter-group" style="flex:0 0 auto; min-width:auto;">
+              <label>&nbsp;</label>
+              <button class="btn btn-outline" id="resetBtn">Reset</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-4" id="productGrid"></div>
+      <div id="pagination"></div>
+    </div>
+  </main>
+
+  <div id="site-footer"></div>
+
+  <script src="js/data.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    App.init();
+
+    const perPage = 8;
+    let page = 1;
+
+    const qEl = document.getElementById('q');
+    const catEl = document.getElementById('categoryFilter');
+    const minEl = document.getElementById('minPrice');
+    const maxEl = document.getElementById('maxPrice');
+    const sortEl = document.getElementById('sortBy');
+    const grid = document.getElementById('productGrid');
+    const pagEl = document.getElementById('pagination');
+    const resultCount = document.getElementById('resultCount');
+
+    // Load categories
+    const categories = DB.getAll('categories').filter(c => c.status === 'active');
+    categories.forEach(c => {
+      const opt = document.createElement('option');
+      opt.value = c.id;
+      opt.textContent = c.name;
+      catEl.appendChild(opt);
+    });
+
+    // Apply URL params
+    const urlCat = App.getParam('category');
+    const urlQ = App.getParam('q');
+    if (urlCat) catEl.value = urlCat;
+    if (urlQ) qEl.value = urlQ;
+
+    function getFiltered() {
+      const q = qEl.value.trim().toLowerCase();
+      const cat = catEl.value;
+      const min = minEl.value === '' ? null : Number(minEl.value);
+      const max = maxEl.value === '' ? null : Number(maxEl.value);
+      let list = DB.getAll('products').filter(p => p.status === 'active');
+
+      if (q) list = list.filter(p => (p.name || '').toLowerCase().includes(q) || (p.sku || '').toLowerCase().includes(q) || (p.nameKh || '').includes(q));
+      if (cat) list = list.filter(p => String(p.categoryId) === String(cat));
+      if (min !== null) list = list.filter(p => DB.productPrice(p) >= min);
+      if (max !== null) list = list.filter(p => DB.productPrice(p) <= max);
+
+      const sort = sortEl.value;
+      if (sort === 'price_asc') list.sort((a,b) => DB.productPrice(a) - DB.productPrice(b));
+      else if (sort === 'price_desc') list.sort((a,b) => DB.productPrice(b) - DB.productPrice(a));
+      else if (sort === 'name') list.sort((a,b) => (a.name||'').localeCompare(b.name||''));
+      else list.sort((a,b) => new Date(b.createdAt||0) - new Date(a.createdAt||0));
+      return list;
+    }
+
+    function render() {
+      const all = getFiltered();
+      resultCount.textContent = `${all.length} product${all.length !== 1 ? 's' : ''}`;
+      const pg = App.paginate(all, page, perPage);
+      page = pg.page;
+      if (all.length === 0) {
+        grid.innerHTML = `<div class="card" style="grid-column:1/-1;"><div class="empty-state"><div class="empty-icon">🔎</div><h4>No products found</h4><p>Try adjusting your search or filters.</p></div></div>`;
+        pagEl.innerHTML = '';
+        return;
+      }
+      grid.innerHTML = pg.items.map(p => App.productCard(p)).join('');
+      App.bindProductCards(grid);
+      App.renderPagination(pagEl, pg, (p) => { page = p; render(); window.scrollTo({top: 0, behavior: 'smooth'}); });
+    }
+
+    [qEl, catEl, minEl, maxEl, sortEl].forEach(el => {
+      el.addEventListener('input', () => { page = 1; render(); });
+      el.addEventListener('change', () => { page = 1; render(); });
+    });
+    document.getElementById('resetBtn').addEventListener('click', () => {
+      qEl.value = ''; catEl.value = ''; minEl.value = ''; maxEl.value = ''; sortEl.value = 'newest'; page = 1; render();
+    });
+
+    render();
+  </script>
+</body>
+</html>
+

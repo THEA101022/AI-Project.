@@ -1,0 +1,136 @@
+?<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Shopping Cart - KhmerShop</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="site-header"></div>
+
+  <main class="section">
+    <div class="container">
+      <div class="page-head">
+        <div>
+          <h1 class="page-title">Shopping Cart</h1>
+          <p class="page-sub">កន្ត្រកទំនិញរបស់អ្នក - Review your items before checkout</p>
+        </div>
+        <a class="btn btn-outline" href="shop.html">Continue Shopping</a>
+      </div>
+
+      <div id="cartWrap"></div>
+    </div>
+  </main>
+
+  <div id="site-footer"></div>
+
+  <script src="js/data.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    App.init();
+
+    function render() {
+      const summary = App.cartSummary();
+      const wrap = document.getElementById('cartWrap');
+
+      if (summary.items.length === 0) {
+        wrap.innerHTML = `
+          <div class="card"><div class="empty-state" style="padding:60px 20px;">
+            <div class="empty-icon">🛒</div>
+            <h4>Your cart is empty</h4>
+            <p>Looks like you haven't added any products yet.</p>
+            <div style="margin-top:18px;"><a class="btn btn-primary" href="shop.html">Start Shopping</a></div>
+          </div></div>`;
+        return;
+      }
+
+      const rows = summary.items.map(it => {
+        const p = it.product;
+        const max = Number(p.stock);
+        const over = Number(it.qty) > max;
+        return `
+          <div class="cart-item">
+            <a href="product.html?id=${p.id}"><img class="cart-item-img" src="${App.escape(p.image || '')}" alt="${App.escape(p.name)}" onerror="this.src='https://placehold.co/200x200/f3f4f6/9ca3af?text=No+Image'"></a>
+            <div class="cart-item-info">
+              <h3 class="cart-item-name"><a href="product.html?id=${p.id}">${App.escape(p.name)}</a></h3>
+              <div class="cart-item-price">${DB.money(it.unit)} each ${it.unit < it.unitOriginal ? `<span class="muted" style="text-decoration:line-through; margin-left:6px;">${DB.money(it.unitOriginal)}</span>` : ''}</div>
+              ${over ? `<div class="small" style="color:#dc2626; margin-bottom:8px;">Only ${max} in stock. Please reduce quantity.</div>` : ''}
+              ${max <= 0 ? `<div class="small" style="color:#dc2626; margin-bottom:8px;">This item is now out of stock.</div>` : ''}
+              <div class="cart-item-actions">
+                <div class="qty-control">
+                  <button type="button" data-dec="${p.id}">−</button>
+                  <input type="number" value="${it.qty}" min="1" max="${Math.max(1,max)}" data-qty="${p.id}">
+                  <button type="button" data-inc="${p.id}">+</button>
+                </div>
+                <button class="cart-remove" data-remove="${p.id}">Remove</button>
+              </div>
+            </div>
+            <div class="cart-item-total">${DB.money(it.lineTotal)}</div>
+          </div>`;
+      }).join('');
+
+      wrap.innerHTML = `
+        <div class="cart-layout">
+          <div class="card">
+            <div class="card-head">
+              <h3>Items (${summary.count})</h3>
+              <button class="btn btn-ghost btn-sm" id="clearCartBtn" style="color:#dc2626;">Clear Cart</button>
+            </div>
+            <div class="card-body" style="padding-top:0; padding-bottom:0;">
+              ${rows}
+            </div>
+          </div>
+
+          <div class="summary-card">
+            <h3>Order Summary</h3>
+            <div class="summary-row"><span>Subtotal</span><span>${DB.money(summary.subtotal)}</span></div>
+            <div class="summary-row"><span>Discount</span><span style="color:#16a34a;">-${DB.money(summary.discount)}</span></div>
+            <div class="summary-row"><span>Delivery Fee</span><span>${summary.deliveryFee === 0 ? '<span class="free">Free</span>' : DB.money(summary.deliveryFee)}</span></div>
+            <div class="summary-row total"><span>Grand Total</span><span>${DB.money(summary.grandTotal)}</span></div>
+            <p class="small muted mt-16" style="margin-bottom:16px;">Free delivery for orders over ${DB.money(DB.settings().freeDeliveryOver || 0)}.</p>
+            <a class="btn btn-primary btn-block" href="checkout.html" id="checkoutBtn">Proceed to Checkout</a>
+            <a class="btn btn-outline btn-block mt-8" href="shop.html">Continue Shopping</a>
+          </div>
+        </div>`;
+
+      wrap.querySelectorAll('[data-dec]').forEach(btn => btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-dec');
+        const item = DB.getCart().find(i => String(i.productId) === String(id));
+        if (item) { App.setCartQty(id, Number(item.qty) - 1); render(); }
+      }));
+      wrap.querySelectorAll('[data-inc]').forEach(btn => btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-inc');
+        const item = DB.getCart().find(i => String(i.productId) === String(id));
+        if (item) { App.setCartQty(id, Number(item.qty) + 1); render(); }
+      }));
+      wrap.querySelectorAll('[data-qty]').forEach(inp => inp.addEventListener('change', () => {
+        App.setCartQty(inp.getAttribute('data-qty'), inp.value);
+        render();
+      }));
+      wrap.querySelectorAll('[data-remove]').forEach(btn => btn.addEventListener('click', () => {
+        App.removeFromCart(btn.getAttribute('data-remove'));
+        App.toast('Item removed from cart.');
+        render();
+      }));
+      document.getElementById('clearCartBtn').addEventListener('click', () => {
+        if (confirm('Clear all items from your cart?')) { DB.clearCart(); App.updateCartBadge(); render(); }
+      });
+
+      // Stock validation before checkout
+      document.getElementById('checkoutBtn').addEventListener('click', (e) => {
+        const issues = [];
+        for (const it of App.cartSummary().items) {
+          if (Number(it.product.stock) <= 0) issues.push(`${it.product.name} is out of stock.`);
+          else if (Number(it.qty) > Number(it.product.stock)) issues.push(`${it.product.name} has only ${it.product.stock} left.`);
+          if (it.product.status !== 'active') issues.push(`${it.product.name} is no longer available.`);
+        }
+        if (issues.length) { e.preventDefault(); App.toast(issues[0], 'error'); }
+      });
+    }
+
+    render();
+  </script>
+</body>
+</html>
+
